@@ -73,7 +73,7 @@ Files, in `<repo>/.claude/roadmaps/<name>/` (kept out of git through `.git/info/
   are reused across units, so make the commands idempotent.
 - `model`: `opus`, `sonnet`, `haiku`, `fable`, or a full model ID.
 - `est_tokens`: your estimate of the context the unit's session reaches.
-- `task`: documentador task ID, or `null`.
+- `task`: documentador task ID, or `null`. `epic` (optional): the task ID `task` is a subtask of.
 
 ## Steps
 
@@ -186,7 +186,11 @@ tasks there. Otherwise do not create tasks, and do not offer to. If they asked:
 - Find the project (`list_projects`, `get_project_context`).
 - Create one task per original task and one subtask per unit (`create_task`,
   `create_subtasks`). Put the decisions in the descriptions.
-- Set `"documentador": {"project_id": <id>}` in `roadmap.json` and each unit's `"task"`. If
+- Set `"documentador": {"project_id": <id>}` in `roadmap.json`, each unit's `"task"` (its subtask),
+  and each unit's `"epic"` (the original task its subtask hangs from). The session that closes the
+  last open unit of an epic completes the epic too; without `epic`, the original task stays open.
+- A unit that works on a task that already exists gets that task as `"task"`, and `"epic"` only if
+  that task has a parent. If
   the user wants the tasks assigned to someone, write that in `ROADMAP.md`.
 
 ### 9. Write the roadmap

@@ -372,6 +372,18 @@ def task_duties(rm, uid):
         if n.get("task") not in (None, ""):
             duties.append((n["task"], cur, [] if cur == uid else open_parts(ids, cur, uid)))
         cur = n.get("parent")
+    # The epic: the original task this unit's chain is a subtask of. Its last open unit completes it.
+    epics, cur, seen = [], uid, set()
+    while cur in ids and cur not in seen:
+        seen.add(cur)
+        if ids[cur].get("epic") not in (None, "") and ids[cur]["epic"] not in epics:
+            epics.append(ids[cur]["epic"])
+        cur = ids[cur].get("parent")
+    for epic in epics:
+        owners = [x["id"] for x in rm["units"] if x.get("epic") == epic]
+        others = [o for x in owners for o in open_parts(ids, x, uid)]
+        if not others:
+            duties.append((epic, None, owners))
     return duties
 
 
@@ -383,7 +395,11 @@ def duty_lines(rm, uid):
     lines = []
     for task, owner, others in duties:
         head = f"Documentador: project {doc['project_id']} · task {task}"
-        if owner == uid:
+        if owner is None:
+            lines.append(f"{head} (the epic of units {', '.join(others)}; this is its last open unit). "
+                         "This session completes it too, after its own task: complete_task with an output "
+                         "covering every one of those units (what each delivered and what was left out).")
+        elif owner == uid:
             lines.append(f"{head} (this unit's own). This session completes it: complete_task when the unit closes.")
         elif others:
             lines.append(f"{head} (of unit {owner}, split; shared with its other open parts: {', '.join(others)}). "
@@ -529,6 +545,9 @@ def problems(rm, d):
             p.append(f"{uid}: touches debe ser una lista de rutas")
         if isinstance(u.get("file"), str) and not os.path.isfile(os.path.join(d, u["file"])):
             p.append(f"{uid}: no existe {u['file']}")
+        ep = u.get("epic")
+        if ep is not None and (isinstance(ep, bool) or not isinstance(ep, (int, str)) or str(ep).strip() == ""):
+            p.append(f"{uid}: epic debe ser el id de una tarea o null")
         if u.get("status") == "blocked" and not (u.get("blocked") or {}).get("question"):
             p.append(f"{uid}: está bloqueada sin pregunta")
         if u.get("status") == "split":
@@ -922,7 +941,7 @@ def cmd_split(a):
         out("  " + c)
 
 
-SETTABLE = ("title", "model", "status", "est_tokens", "depends_on", "task", "touches")
+SETTABLE = ("title", "model", "status", "est_tokens", "depends_on", "task", "epic", "touches")
 
 
 def cmd_set(a):
@@ -939,7 +958,7 @@ def cmd_set(a):
                 val = int(val)
             elif key in ("depends_on", "touches"):
                 val = [] if val in ("", "-") else [x.strip() for x in val.split(",") if x.strip()]
-            elif key == "task":
+            elif key in ("task", "epic"):
                 val = None if val in ("", "-", "null") else (int(val) if val.isdigit() else val)
             elif key == "status" and val != "blocked":
                 u.pop("blocked", None)

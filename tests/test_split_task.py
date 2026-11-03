@@ -122,6 +122,31 @@ class SplitTask(unittest.TestCase):
         self.assertIn("task 200 (this unit's own)", own)
         self.assertIn("task 100 (of unit 01, split; this is its last open part)", parent)
 
+    def epic_lines(self, unit):
+        return [x for x in self.doc(unit) if "the epic of units" in x]
+
+    def test_epic_completed_by_its_last_open_unit(self):
+        self.rm("set", "-r", "t", "01", "epic=900")
+        self.rm("set", "-r", "t", "02", "epic=900")
+        self.assertEqual(self.epic_lines("01"), [])
+        self.rm("done", "-r", "t", "02")
+        [line] = self.epic_lines("01")
+        self.assertIn("task 900 (the epic of units 01, 02; this is its last open unit)", line)
+        self.assertIn("completes it too", line)
+
+    def test_epic_reaches_split_parts(self):
+        self.rm("set", "-r", "t", "01", "epic=900")
+        self.split("01", 2)
+        self.assertEqual(self.epic_lines("01.1"), [])
+        self.rm("done", "-r", "t", "01.1")
+        self.assertEqual(len(self.epic_lines("01.2")), 1)
+
+    def test_blocked_unit_keeps_epic_open(self):
+        self.rm("set", "-r", "t", "01", "epic=900")
+        self.rm("set", "-r", "t", "02", "epic=900")
+        self.rm("block", "-r", "t", "02", "¿A o B?")
+        self.assertEqual(self.epic_lines("01"), [])
+
 
 if __name__ == "__main__":
     unittest.main(argv=[sys.argv[0]] + [a for a in sys.argv[1:] if a != "-v"], verbosity=2 if "-v" in sys.argv else 1)
