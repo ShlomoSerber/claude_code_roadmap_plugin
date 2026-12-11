@@ -1,6 +1,6 @@
 # Design notes
 
-Research date: 2026-09-29. Claude Code 2.1.284. Origin: the `running-a-plan` skill of the Shop repo and the `running-the-roadmap` skill of `financial_tracker`, both written on 2026-09-28. This plugin generalizes their runner and adds a schema, a model per unit, context awareness and an unattended mode.
+Research date: 2026-09-29. Claude Code 2.1.284. The plugin generalizes two per-repo plan runners and adds a schema, a model per unit, context awareness and an unattended mode.
 
 ## 1. Why not Claude Code's plan mode
 
@@ -26,9 +26,9 @@ Roadmap covers the part plan mode leaves out: a batch of tasks executed as many 
 | `branch`, `push`, `setup` | parallel only: the branch closed units merge into (default: the repo's current branch, saved at the first run), whether the runner pushes it after each merge, and shell commands every worktree runs before its session |
 | `units[]` | `id`, `title`, `file`, `model`, `est_tokens`, `depends_on`, `touches` (paths the unit edits), `status`, `task`; runtime: `started_at`, `finished_at`, `handoffs`, `sessions[]` (context at first and last reply, signal, transcript), `blocked` (`question`, `since`), `history[]`, `children`, `parent`, `merged_at`, `pending_merge` |
 
-Statuses: `pending`, `in_progress`, `done`, `blocked`, `split`. A split unit's dependents wait for all its children. `depends_on: ["*"]` waits until every other unit is done, blocked, or stuck behind a blocked unit: the Shop "final" unit, generalized (plan 4 of Shop lost its final test run because the last unit blocked and nothing owned the run).
+Statuses: `pending`, `in_progress`, `done`, `blocked`, `split`. A split unit's dependents wait for all its children. `depends_on: ["*"]` waits until every other unit is done, blocked, or stuck behind a blocked unit, so a final unit (for example the full test run) still runs and owns the end of the plan when the last regular unit blocks.
 
-JSON, not a markdown table: the Shop runner counted states with a regex over `INDEX.md`, which breaks on a hand edit. Sessions change state only through the CLI (`done`, `handoff`, `block`, `split`, `set`), which validates and writes atomically under a `flock`. Briefs stay markdown, because people and models read them.
+JSON, not a markdown table: a per-repo runner counted states with a regex over `INDEX.md`, which breaks on a hand edit. Sessions change state only through the CLI (`done`, `handoff`, `block`, `split`, `set`), which validates and writes atomically under a `flock`. Briefs stay markdown, because people and models read them.
 
 The runner picks the unit, not the session. It needs the unit before launching, to pass `--model`, and the choice is deterministic: first `in_progress`, else first `pending` whose dependencies are met, in file order. In parallel it takes as many as there are free slots, in the same order (§10).
 
@@ -61,7 +61,7 @@ A `PostToolUse` hook reads `transcript_path` and takes the usage of the last mai
 
 The model decides, because only it knows how much of the unit is left. The CLI gives it the three exits: `handoff` (same unit, next session, from a Nota de traspaso), `split` (children `<id>.1…`, each depending on the previous, briefs it fills in; the documentador task stays with the split unit, §7), and `done`.
 
-Measured context goes back into the roadmap: the Stop hook stores the first and last reply's context in `run/last-session.json`, and the runner saves it in the unit's `sessions`. `roadmap status` shows estimated vs real, so later plans size better. The first reply's context is the session's fixed cost. `roadmap baseline` estimates it before any run: 25k of system prompt and tools, plus the CLAUDE.md files the session loads (Shop's alone is ~30k).
+Measured context goes back into the roadmap: the Stop hook stores the first and last reply's context in `run/last-session.json`, and the runner saves it in the unit's `sessions`. `roadmap status` shows estimated vs real, so later plans size better. The first reply's context is the session's fixed cost. `roadmap baseline` estimates it before any run: 25k of system prompt and tools, plus the CLAUDE.md files the session loads (one client repo's alone is ~30k).
 
 ## 6. Unattended mode
 
@@ -81,11 +81,11 @@ The Bash tool's own timeout (10 min max) bounds a single tool call, so 30 idle m
 
 The documentador is used only when the user explicitly asks for it in the planning conversation. It is never offered or done by default: the user's rule, 2026-09-29.
 
-**Split units and their task.** A unit's task belongs to the whole unit, so a split does not copy it: `split` creates the children with `task: null`, and the brief resolves the task by walking up `parent`. For every task found (the unit's own, then each ancestor's), the brief says whether this session completes it or only comments. It completes when no other part of the task's unit is open: the leaves under that unit, through nested splits, that are not `done`, this unit excluded. A blocked part counts as open. The other parts comment (`add_task_comment`); the last one runs `complete_task` with an output covering the whole unit. Resolving at brief time, not at split time, handles nested splits, parts added later, and a part dropped in `/roadmap:attend` without any bookkeeping. `roadmap task` prints the same lines, recomputed when the session closes. Before this (v0.2.2), children got `Documentador: off` and the split unit's task stayed In Progress forever: six Shop tasks, closed by hand on 2026-10-19. `tests/test_split_task.py` covers it.
+**Split units and their task.** A unit's task belongs to the whole unit, so a split does not copy it: `split` creates the children with `task: null`, and the brief resolves the task by walking up `parent`. For every task found (the unit's own, then each ancestor's), the brief says whether this session completes it or only comments. It completes when no other part of the task's unit is open: the leaves under that unit, through nested splits, that are not `done`, this unit excluded. A blocked part counts as open. The other parts comment (`add_task_comment`); the last one runs `complete_task` with an output covering the whole unit. Resolving at brief time, not at split time, handles nested splits, parts added later, and a part dropped in `/roadmap:attend` without any bookkeeping. `roadmap task` prints the same lines, recomputed when the session closes. Before this (v0.2.2), children got `Documentador: off` and the split unit's task stayed In Progress forever: tasks left for a human to close by hand. `tests/test_split_task.py` covers it.
 
 **The epic.** Planning creates one task per original task and one subtask per unit, but `task` names only the subtask, so on its own nothing would close the original. A unit carries `epic`, the task its subtask hangs from. The brief walks up `parent` collecting epics, and for each one checks the open parts of every unit with that epic (this unit excluded, blocked counts as open). None open means this session completes the epic after its own task, with an output covering all those units. The same test file covers it.
 
-Session rules default to the lessons of the original skills: no subagents (each pays the fixed context again; a 30-hour Shop run with subagents exhausted the account), targeted reads, commit when green, never close red, findings go to the closing note. `ROADMAP.md` can override them.
+Session rules default to the lessons of the original skills: no subagents (each pays the fixed context again; a 30-hour run with subagents exhausted the account), targeted reads, commit when green, never close red, findings go to the closing note. `ROADMAP.md` can override them.
 
 ## 8. Hooks
 
