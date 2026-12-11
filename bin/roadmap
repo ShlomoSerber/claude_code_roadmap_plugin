@@ -646,28 +646,7 @@ def read_usage():
         pass
     if cached and age < USAGE_CACHE_FALLBACK:
         return cached
-    return statusline_usage()
-
-
-def statusline_usage():
-    """Last resort: the cache the claude_code_status_plugin status line refreshes every 5 minutes."""
-    path = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
-                        "claude-status", "usage.json")
-    try:
-        if time.time() - os.path.getmtime(path) > USAGE_CACHE_FALLBACK:
-            return None
-        with open(path) as f:
-            c = json.load(f)
-        res = {}
-        for key, field in (("five_hour", "five_hour"), ("weekly", "seven_day")):
-            if isinstance(c.get(field), dict) and c[field].get("percent") is not None:
-                res[key] = [float(c[field]["percent"]), c[field].get("resets_at")]
-        for x in c.get("scoped") or []:
-            if str(x.get("name", "")).lower() == "fable" and x.get("percent") is not None:
-                res["fable"] = [float(x["percent"]), x.get("resets_at")]
-        return res or None
-    except (OSError, ValueError, TypeError):
-        return None
+    return None
 
 
 def usage_line(us):

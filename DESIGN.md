@@ -57,7 +57,7 @@ Before each session the runner reads `https://api.anthropic.com/api/oauth/usage`
 
 ## 5. Context awareness
 
-A `PostToolUse` hook reads `transcript_path` and takes the usage of the last main-thread assistant reply: `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`, the same measure the `claude_code_status_plugin` status line uses. That is the context the next request carries. When it crosses 60%, 80% or 93% of `context_limit`, the hook returns `additionalContext` with the size and what to do: plan the close; decide between finish, hand off and split; stop new work. Past 93% it repeats every fifth tool call. It stays quiet otherwise, so it costs nothing until it matters.
+A `PostToolUse` hook reads `transcript_path` and takes the usage of the last main-thread assistant reply: `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`. That is the context the next request carries. When it crosses 60%, 80% or 93% of `context_limit`, the hook returns `additionalContext` with the size and what to do: plan the close; decide between finish, hand off and split; stop new work. Past 93% it repeats every fifth tool call. It stays quiet otherwise, so it costs nothing until it matters.
 
 The model decides, because only it knows how much of the unit is left. The CLI gives it the three exits: `handoff` (same unit, next session, from a Nota de traspaso), `split` (children `<id>.1…`, each depending on the previous, briefs it fills in; the documentador task stays with the split unit, §7), and `done`.
 
