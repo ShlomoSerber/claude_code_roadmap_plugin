@@ -41,7 +41,7 @@ The runner picks the unit, not the session. It needs the unit before launching, 
 3. The session closes its unit with a CLI command, which writes `run/units/<id>/signal`. The Stop hook sees it when the turn ends and SIGTERMs the `claude` process: the worker's direct child, found by walking up from the hook. It waits 2 s first, so the last message is painted. If the signal is missing but `roadmap.json` already shows the unit closed (a CLI of another plugin version wrote it elsewhere; seen in testing), the hook writes the signal from the state and ends the session anyway.
 4. The runner reads the signal: `next` (done or split), `continue` (handoff; three in a row stop the run when attended, block the unit when unattended), `blocked` (go on with the next eligible unit).
 
-Why a new process: nothing can run `/clear` for the model (checked for the handoff plugin, DESIGN.md §6 there), and `claude -p` hides the session. The user wants to watch and to talk to a session.
+Why a new process: nothing can run `/clear` for the model (no command, hook or socket exposes it), and `claude -p` hides the session. The user wants to watch and to talk to a session.
 
 Ctrl+C: while a session runs, the runner's SIGINT handler is a Python function, which `exec` resets to the default, so the session still handles Ctrl+C and the runner survives. `SIG_IGN` would be inherited and break Ctrl+C in the session. During the pause between sessions, Ctrl+C stops the runner. Quitting a session yourself stops it too, in attended mode: no signal means someone intervened.
 
@@ -57,7 +57,7 @@ Before each session the runner reads `https://api.anthropic.com/api/oauth/usage`
 
 ## 5. Context awareness
 
-A `PostToolUse` hook reads `transcript_path` and takes the usage of the last main-thread assistant reply: `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`, the same measure the handoff status line uses. That is the context the next request carries. When it crosses 60%, 80% or 93% of `context_limit`, the hook returns `additionalContext` with the size and what to do: plan the close; decide between finish, hand off and split; stop new work. Past 93% it repeats every fifth tool call. It stays quiet otherwise, so it costs nothing until it matters.
+A `PostToolUse` hook reads `transcript_path` and takes the usage of the last main-thread assistant reply: `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`, the same measure the `claude_code_status_plugin` status line uses. That is the context the next request carries. When it crosses 60%, 80% or 93% of `context_limit`, the hook returns `additionalContext` with the size and what to do: plan the close; decide between finish, hand off and split; stop new work. Past 93% it repeats every fifth tool call. It stays quiet otherwise, so it costs nothing until it matters.
 
 The model decides, because only it knows how much of the unit is left. The CLI gives it the three exits: `handoff` (same unit, next session, from a Nota de traspaso), `split` (children `<id>.1…`, each depending on the previous, briefs it fills in; the documentador task stays with the split unit, §7), and `done`.
 
